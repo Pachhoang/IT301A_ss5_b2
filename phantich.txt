@@ -1,0 +1,111 @@
+Phân tích và thiết kế: J&T Waybill Check CLI
+
+Quy ước: n là số ký tự của một chuỗi hoặc số mã trong một lô.
+
+1. Input/Output
+
+Năm bẫy: (1) mã gõ không chuẩn, (2) sai dạng hoặc sai chữ số kiểm tra, (3) chuỗi rỗng và lô rỗng, (4) nhận trùng hoặc thiếu người nhận, (5) menu sai.
+
+Chức năng 1: Kiểm tra mã vận đơn (check_menu, normalize, is_valid, check_digit)
+Input: menu phụ 1 (một mã, chuỗi) hoặc 2 (9 chữ số đầu, chuỗi). Output: thông báo in ra.
+Trường hợp	Kết quả
+1, thường	jt 8402-1937-52 thành Mã JT8402193752 hợp lệ. (Bẫy 1: bỏ dấu cách và gạch ngang, đổi chữ hoa)
+1, sai chữ số cuối	JT8402193753: Mã JT8402193753 sai chữ số kiểm tra.
+1, Bẫy 2 sai dạng	thiếu hoặc thừa chữ số, không bắt đầu bằng JT, có chữ cái trong phần số: Lỗi: Mã vận đơn phải gồm JT và 10 chữ số
+2, thường	260455901 thành Mã đầy đủ: JT2604559019
+2, không đúng 9 chữ số	Lỗi: Cần đúng 9 chữ số
+Bẫy 3	clean("") trả ""; normalize("") báo lỗi sai dạng
+Bẫy 5	menu phụ sai: Lựa chọn không hợp lệ.
+Chức năng 2: Nhận đơn (receive_menu, receive)
+Input: mã và người nhận (chuỗi). Output: đơn [mã, tên] được thêm vào cuối danh sách.
+Trường hợp	Kết quả
+Thường	Đã nhận JT2604559019 cho Phạm Minh Thư. Có 4 đơn.
+Bẫy 2	sai dạng: Lỗi: Mã vận đơn phải gồm JT và 10 chữ số; sai chữ số cuối: Lỗi: Mã vận đơn sai chữ số kiểm tra
+Bẫy 4	mã đã nhận (kể cả gõ khác kiểu): Lỗi: Mã JT8402193752 đã được nhận; người nhận trống: Lỗi: Người nhận không được để trống
+
+Thứ tự kiểm tra: dạng mã, chữ số kiểm tra, trùng, rồi người nhận. Mọi kiểm tra xong mới append, nên lỗi không làm đổi danh sách.
+
+Chức năng 3: Kiểm tra lô mã (batch_menu, invalid_codes)
+Input: một dòng các mã cách nhau bởi dấu phẩy. Output: invalid_codes trả list các mã sai, giữ thứ tự, đã bỏ khoảng trắng hai đầu.
+Trường hợp	Kết quả
+Thường	4 mã, 2 sai: Hợp lệ 2/4 mã. rồi Mã sai: JT12345, JT9999999990
+Mã sai viết như người gõ	" JT9999999990 " được in là JT9999999990 (chỉ bỏ khoảng trắng hai đầu, không chuẩn hóa)
+Bẫy 3	lô không có mã sai: không in dòng Mã sai; nhập trống: Hợp lệ 0/0 mã.
+
+Mục trống giữa các dấu phẩy (ví dụ dấu phẩy thừa) không chứa mã nào nên được bỏ qua. Đây là quy ước tôi tự đặt, vì đề chưa nói.
+
+Chức năng 4 và 5, menu chính
+Chức năng 4 in 1. JT8402193752 | Nguyễn Hoài An ... mỗi đơn một dòng; danh sách rỗng in Chưa có đơn nào.
+Chức năng 5 in Đã đóng ca nhận hàng. Tạm biệt!.
+Lựa chọn khác 1 đến 5 (Bẫy 5): Lựa chọn không hợp lệ, vui lòng nhập số từ 1 đến 5.
+2. Luồng chương trình
+main():
+    parcels ← make_parcels()
+    LẶP:
+        in menu; choice ← đọc
+        "1".."4": gọi chức năng (bắt RecursionError → "Lỗi: Dữ liệu nhập quá dài")
+        "5": in lời chào; DỪNG
+        khác: in thông báo lựa chọn sai
+
+normalize(text):
+    code ← clean(text)
+    NẾU độ dài ≠ 12 hoặc không bắt đầu bằng "JT" hoặc phần sau không toàn chữ số 0-9:
+        báo ValueError("Mã vận đơn phải gồm JT và 10 chữ số")
+    TRẢ VỀ code
+
+receive(parcels, code_text, name):
+    normalize → kiểm tra Luhn → kiểm tra trùng → kiểm tra người nhận → append
+
+Hàm nghiệp vụ trong van_don.py không gọi input() hay print(); chúng báo lỗi bằng ValueError.
+
+3. Ba hàm đệ quy
+	clean(text)	luhn_sum(digits, double)	invalid_codes(codes)
+Cơ sở	"" trả ""	"" trả 0	[] trả []
+Bước đệ quy	làm sạch text[1:]	tính tổng cho digits[:-1] với not double	tìm mã sai trong codes[1:]
+Phần ghép	ký tự đầu là dấu cách hoặc gạch ngang: bỏ; ngược lại ghép chữ hoa của nó lên đầu	giá trị của chữ số cuối (gấp đôi nếu double, nếu lớn hơn 9 thì trừ 9) cộng tổng phần còn lại	mã đầu sai thì đặt lên đầu list kết quả; đúng thì bỏ qua
+
+Vì sao dừng: mỗi lời gọi nhận chuỗi hoặc list ngắn hơn đúng 1 phần tử. Độ dài hữu hạn nên sau tối đa n lời gọi sẽ đến trường hợp cơ sở, và cơ sở được kiểm tra trước bước đệ quy.
+
+Ba câu hỏi Lesson 01: (1) cơ sở đúng: chuỗi rỗng không có gì để bỏ, không có chữ số thì tổng 0, lô rỗng không có mã sai; (2) phần ghép đúng vì kết quả cho cả chuỗi hoặc list là phần của phần tử đầu (hoặc cuối) ghép với kết quả phần còn lại; (3) mỗi lần gọi ngắn đi 1 phần tử.
+
+Với luhn_sum, đệ quy bỏ chữ số cuối vì quy tắc Luhn đếm vị trí từ phải sang trái, và tham số double đảo qua lại mỗi tầng để nhớ chữ số hiện tại có được gấp đôi không. Với invalid_codes, ghép [mã đầu] + kết quả phần còn lại giữ nguyên thứ tự ban đầu của lô.
+
+Chạy tay luhn_sum("8402193752", False)
+
+Đi xuống (mỗi tầng bỏ chữ số cuối và đảo double); giá trị cộng của tầng là chữ số sau khi gấp đôi (nếu có):
+
+Tầng	Chuỗi	Chữ số cuối	Gấp đôi?	Giá trị cộng
+1	8402193752	2	không	2
+2	840219375	5	có: 10, trừ 9	1
+3	84021937	7	không	7
+4	8402193	3	có: 6	6
+5	840219	9	không	9
+6	84021	1	có: 2	2
+7	8402	2	không	2
+8	840	0	có: 0	0
+9	84	4	không	4
+10	8	8	có: 16, trừ 9	7
+11	""	cơ sở		0
+
+Quay lên (giá trị của tầng cộng kết quả tầng dưới): tầng 11 trả 0, tầng 10 trả 7, tầng 9 trả 11, tầng 8 trả 11, tầng 7 trả 13, tầng 6 trả 15, tầng 5 trả 24, tầng 4 trả 30, tầng 3 trả 37, tầng 2 trả 38, tầng 1 trả 40. Vì 40 chia hết cho 10 nên mã đúng, khớp ví dụ của đề.
+
+Chữ số kiểm tra
+
+check_digit(body) gọi luhn_sum(body, True): khi chữ số kiểm tra được ghép vào bên phải, chữ số cuối của body thành vị trí thứ 2 nên phải gấp đôi. Chữ số kiểm tra là (10 − tổng % 10) % 10. Phép % 10 ngoài cùng cần để tổng đã chia hết cho 10 cho ra 0 chứ không phải 10. Ví dụ 840219375: tổng với double=True là 38, chữ số kiểm tra là 2, thành JT8402193752.
+
+4. Chi phí của text[1:] khi clean một chuỗi n ký tự
+
+Lời gọi đầu nhận chuỗi n ký tự và tạo lát cắt n − 1 ký tự; lời gọi sau tạo n − 2; cứ vậy đến 0. Tổng số ký tự phải chép:
+
+(n − 1) + (n − 2) + ... + 1 + 0 = n(n − 1) / 2   →   O(n²)
+
+Đo bằng chương trình đếm với chuỗi jt 8402-1937-52 (15 ký tự): 105 ký tự, đúng bằng 15 × 14 / 2. Phép ghép first.upper() + cleaned_rest ở mỗi tầng còn chép thêm khoảng n²/2 ký tự, nên tổng cũng cùng bậc O(n²).
+
+Với mã vận đơn gõ tay (cỡ 12 đến 20 ký tự), chi phí này chỉ vài trăm ký tự, không đáng kể. Số lời gọi của clean là n + 1, tăng tuyến tính.
+
+Giới hạn độ sâu: clean chạy được với chuỗi 900 ký tự (khoảng 0,3 ms) nhưng báo RecursionError ở 1.000 ký tự do giới hạn mặc định của Python. Tương tự, invalid_codes có một tầng cho mỗi mã nên lô trên khoảng 990 mã sẽ lỗi. Tôi thử nhập lô 1.500 mã và chuỗi 3.000 ký tự: main.py in Lỗi: Dữ liệu nhập quá dài rồi quay về menu, không dừng. Thông báo này do tôi tự đặt vì đề không quy định. Lô thực tế cỡ vài trăm mã (kiểm tra có sẵn dùng 301 mã) vẫn chạy bình thường.
+
+5. Kiểm tra thêm
+Tôi viết một bản tính Luhn bằng vòng lặp (chỉ dùng để đối chiếu) và so với luhn_sum trên 5.000 chuỗi ngẫu nhiên, cả hai giá trị double. Kết quả khớp.
+Với 5.000 thân mã ngẫu nhiên, mã ghép chữ số kiểm tra của check_digit luôn được is_valid chấp nhận, còn mọi chữ số cuối sai khác đều bị từ chối.
+Với mã mẫu JT8402193752, thay bất kỳ một chữ số nào bằng chữ số khác đều bị phát hiện; đổi chỗ hai chữ số kề nhau khác nhau cũng bị phát hiện ở cả 9 trường hợp. Đây là lý do Luhn được dùng cho số thẻ, nhưng nó không phát hiện mọi lỗi (ví dụ đổi chỗ 09 thành 90).
